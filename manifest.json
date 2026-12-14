@@ -1,0 +1,26 @@
+
+{
+  "name": "WORD SWITCH",
+  "short_name": "WORD SWITCH",
+  "description": "Change a letter. Create a word. Challenge your friends.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a07",
+  "theme_color": "#13a653",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
