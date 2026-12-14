@@ -1,0 +1,408 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>WORD SWITCH</title>
+
+  <meta name="theme-color" content="#13a653">
+  <meta name="description" content="Change a letter. Create a word. Challenge your friends.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <script>
+    try {
+      if (localStorage.getItem("wordSwitchTheme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (error) {
+      console.error("Could not load the saved theme:", error);
+    }
+  </script>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">WS</div>
+    <div>
+      <h1>WORD SWITCH</h1>
+      <p>CHANGE A LETTER. CREATE A WORD.</p>
+    </div>
+  </div>
+  <div class="header-tools">
+    <button
+      id="themeToggle"
+      class="theme-toggle"
+      type="button"
+      aria-pressed="false"
+      aria-label="Switch to dark mode"
+    >
+      <span id="themeIcon" aria-hidden="true">☾</span>
+      <span id="themeLabel">Dark</span>
+    </button>
+    <p id="connectionStatus" class="connection-status" role="status">Connecting to Firebase...</p>
+  </div>
+</header>
+
+<div
+  id="firebaseLoading"
+  class="firebase-loading"
+  role="progressbar"
+  aria-live="polite"
+  aria-label="Firebase initialization progress"
+  aria-valuemin="0"
+  aria-valuemax="100"
+  aria-valuenow="8"
+  aria-valuetext="Connecting to Firebase: 8%"
+>
+  <div class="firebase-loading-label">
+    <span id="firebaseLoadingText">Connecting to Firebase...</span>
+    <span id="firebaseLoadingPercent">8%</span>
+  </div>
+  <div class="firebase-progress-track" aria-hidden="true">
+    <span id="firebaseProgressBar"></span>
+  </div>
+</div>
+<script>
+  window.firebaseBootstrapTimer = window.setTimeout(() => {
+    if (window.firebaseLoadingStarted) return;
+    const loader = document.getElementById("firebaseLoading");
+    const label = document.getElementById("firebaseLoadingText");
+    const percent = document.getElementById("firebaseLoadingPercent");
+    const bar = document.getElementById("firebaseProgressBar");
+    loader.classList.remove("hidden");
+    loader.classList.add("error");
+    loader.dataset.phase = "error";
+    loader.setAttribute("aria-valuenow", "100");
+    loader.setAttribute("aria-valuetext", "Firebase initialization stalled");
+    label.textContent =
+      "Firebase initialization stalled. Check internet and Firebase settings, then reload.";
+    percent.textContent = "!";
+    bar.style.width = "100%";
+  }, 15000);
+</script>
+
+<div id="runtimeWarning" class="runtime-warning hidden" role="alert"></div>
+
+<main>
+
+  <!-- HOME SCREEN -->
+  <section id="homeScreen" class="screen">
+    <div class="screen-heading">
+      <span class="eyebrow">YOUR NEXT MOVE</span>
+      <h2>Ready to switch?</h2>
+      <p>Find the clever next word, one letter at a time.</p>
+    </div>
+
+    <div class="length-picker">
+      <div>
+        <h3>CHOOSE WORD LENGTH</h3>
+        <p>Choose a 3–7 letter game section.</p>
+      </div>
+      <div class="length-options" role="group" aria-label="Word length">
+        <button class="length-option" type="button" data-word-length="3" aria-label="3 letters" aria-pressed="false">
+          <strong>3</strong><small>LETTERS</small>
+        </button>
+        <button class="length-option" type="button" data-word-length="4" aria-label="4 letters" aria-pressed="true">
+          <strong>4</strong><small>LETTERS</small>
+        </button>
+        <button class="length-option" type="button" data-word-length="5" aria-label="5 letters" aria-pressed="false">
+          <strong>5</strong><small>LETTERS</small>
+        </button>
+        <button class="length-option" type="button" data-word-length="6" aria-label="6 letters" aria-pressed="false">
+          <strong>6</strong><small>LETTERS</small>
+        </button>
+        <button class="length-option" type="button" data-word-length="7" aria-label="7 letters" aria-pressed="false">
+          <strong>7</strong><small>LETTERS</small>
+        </button>
+      </div>
+      <p id="lengthDescription" class="length-description" role="status">4-letter games start with FOOD.</p>
+    </div>
+
+    <div class="home-actions">
+      <button id="offlineButton" class="primary-action">
+        <span class="action-icon" aria-hidden="true">↯</span>
+        <span><strong>OFFLINE PLAY</strong><small>Challenge a friend locally</small></span>
+        <span aria-hidden="true">→</span>
+      </button>
+      <button id="onlineButton" class="primary-action">
+        <span class="action-icon" aria-hidden="true">◎</span>
+        <span><strong>ONLINE MULTIPLAYER</strong><small>Create or join a room</small></span>
+        <span aria-hidden="true">→</span>
+      </button>
+    </div>
+
+    <nav class="secondary-actions" aria-label="Game options">
+      <button id="profileButton"><span aria-hidden="true">◉</span> My profile</button>
+      <button id="leaderboardButton"><span aria-hidden="true">◆</span> Statistics</button>
+      <button id="instructionsButton"><span aria-hidden="true">?</span> How to play</button>
+    </nav>
+  </section>
+
+  <!-- ONLINE LOBBY -->
+  <section id="lobbyScreen" class="screen hidden">
+    <div class="screen-heading">
+      <span class="eyebrow">MULTIPLAYER</span>
+      <h2>Play online</h2>
+      <p id="roomMessage">Create a room or join a friend's room.</p>
+    </div>
+
+    <div class="panel">
+      <h3>CREATE A ROOM</h3>
+      <input
+        id="createRoomCode"
+        type="text"
+        placeholder="Choose a room code"
+        maxlength="12"
+        autocomplete="off"
+      >
+      <button id="createRoomButton">CREATE GAME ROOM</button>
+    </div>
+
+    <div id="createdRoomPanel" class="panel hidden">
+      <h3>YOUR ROOM CODE</h3>
+      <h2 id="displayRoomCode">--------</h2>
+      <button id="copyRoomCodeButton">COPY ROOM CODE</button>
+      <p id="waitingMessage">Waiting for another player...</p>
+    </div>
+
+    <div class="panel">
+      <h3>JOIN A ROOM</h3>
+      <input
+        id="joinRoomCode"
+        type="text"
+        placeholder="Enter your friend's room code"
+        maxlength="12"
+        autocomplete="off"
+      >
+      <button id="joinRoomButton">JOIN GAME</button>
+    </div>
+
+    <button class="backButton">BACK</button>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="gameScreen" class="screen hidden">
+    <div class="game-heading">
+      <h2 id="gameModeTitle">WORD GAME</h2>
+      <span id="turnMessage" class="turn-badge">Player 1's turn</span>
+    </div>
+
+    <div class="player-information">
+      <p id="playerOneName" class="player-card">
+        <span id="playerOneAvatar" class="avatar avatar-small" aria-hidden="true">1</span>
+        <span id="playerOneLabel">Player 1</span>
+      </p>
+      <p id="playerTwoName" class="player-card">
+        <span id="playerTwoAvatar" class="avatar avatar-small" aria-hidden="true">2</span>
+        <span id="playerTwoLabel">Player 2</span>
+      </p>
+    </div>
+
+    <div class="word-card">
+      <span class="eyebrow">CURRENT WORD</span>
+      <div class="word-display">
+        <h1 id="currentWord">FOOD</h1>
+      </div>
+      <p id="gameMessage">Change exactly one letter.</p>
+    </div>
+
+    <div class="move-controls">
+      <input
+        id="wordInput"
+        type="text"
+        placeholder="Enter your new word"
+        autocomplete="off"
+        aria-label="Your new word"
+      >
+      <button id="submitWordButton" class="submit-button">SUBMIT WORD</button>
+    </div>
+
+    <div class="game-details">
+      <div class="history-card">
+        <h3>WORD HISTORY</h3>
+        <ol id="wordHistory"></ol>
+      </div>
+      <button id="stuckButton" class="secondary-button">I AM STUCK</button>
+    </div>
+
+    <!-- CHALLENGE PANEL -->
+    <div id="challengePanel" class="panel hidden">
+      <h2>CHALLENGE!</h2>
+      <p id="challengeMessage"></p>
+
+      <input
+        id="proofWordInput"
+        type="text"
+        placeholder="Prove another valid word"
+        autocomplete="off"
+      >
+
+      <button id="proveWordButton">PROVE WORD</button>
+      <button id="cannotProveButton">CANNOT PROVE</button>
+    </div>
+
+    <!-- RESULT PANEL -->
+    <div id="resultPanel" class="panel hidden">
+      <h2 id="resultTitle">GAME OVER</h2>
+      <p id="resultMessage"></p>
+      <button id="returnHomeButton">RETURN HOME</button>
+    </div>
+
+    <!-- EMOJI REACTIONS -->
+    <div id="reactionPanel" class="panel">
+      <h3>QUICK REACTIONS</h3>
+
+      <button class="reactionButton" data-emoji="👍">👍</button>
+      <button class="reactionButton" data-emoji="😂">😂</button>
+      <button class="reactionButton" data-emoji="🔥">🔥</button>
+      <button class="reactionButton" data-emoji="👏">👏</button>
+      <button class="reactionButton" data-emoji="😎">😎</button>
+
+      <p id="reactionMessage"></p>
+    </div>
+
+    <button id="leaveGameButton">LEAVE GAME</button>
+  </section>
+
+  <!-- PROFILE SCREEN -->
+  <section id="profileScreen" class="screen hidden">
+    <h2>MY PROFILE</h2>
+
+    <!-- PROFILE PHOTO -->
+    <div class="panel photo-panel">
+      <h3>PROFILE PHOTO</h3>
+      <div class="photo-row">
+        <div id="profileAvatar" class="avatar avatar-large" aria-hidden="true">?</div>
+        <div class="photo-controls">
+          <p>Choose a picture from your gallery to show next to your name.</p>
+          <input id="photoInput" type="file" accept="image/*" class="photo-input" hidden>
+          <button id="choosePhotoButton" type="button">CHOOSE PHOTO</button>
+          <button id="removePhotoButton" type="button" class="secondary-button">REMOVE PHOTO</button>
+        </div>
+      </div>
+      <p id="photoMessage" role="status"></p>
+    </div>
+
+    <label for="usernameInput">Choose your username</label>
+    <input
+      id="usernameInput"
+      type="text"
+      placeholder="Enter username"
+      maxlength="20"
+      autocomplete="off"
+    >
+
+    <p id="profileMessage"></p>
+    <div class="panel friend-code-panel">
+      <h3>YOUR FRIEND CODE</h3>
+      <p>Share this code so another player can find and add you.</p>
+      <div class="friend-code-row">
+        <strong id="friendCodeDisplay">--------</strong>
+        <button id="copyFriendCodeButton" type="button">COPY</button>
+      </div>
+    </div>
+    <button id="saveProfileButton">SAVE PROFILE</button>
+    <button class="backButton">BACK</button>
+  </section>
+
+  <!-- LEADERBOARD SCREEN -->
+  <section id="leaderboardScreen" class="screen hidden">
+    <h2>MY STATISTICS</h2>
+
+    <div class="score-summary">
+      <p>Wins: <strong id="winsCount">0</strong></p>
+      <p>Draws: <strong id="drawsCount">0</strong></p>
+      <p>Losses: <strong id="lossesCount">0</strong></p>
+      <p>Total points: <strong id="totalPoints">0</strong></p>
+    </div>
+
+    <div class="friend-tools panel">
+      <h3>ADD A FRIEND</h3>
+      <p>Enter their friend code to send a request.</p>
+      <label for="friendCodeInput">Friend code</label>
+      <input id="friendCodeInput" type="text" placeholder="8-character code" maxlength="8" autocomplete="off">
+      <button id="sendFriendRequestButton" type="button">SEND FRIEND REQUEST</button>
+      <p id="friendMessage" role="status"></p>
+    </div>
+
+    <h3>FRIEND REQUESTS</h3>
+    <ul id="friendRequestsList">
+      <li>No pending friend requests.</li>
+    </ul>
+
+    <h3>FRIENDS LEADERBOARD</h3>
+    <ul id="leaderboardList">
+      <li>Add friends to compare points.</li>
+    </ul>
+
+    <h3>MATCH HISTORY</h3>
+    <ul id="matchHistory"></ul>
+
+    <button class="backButton">BACK</button>
+  </section>
+
+  <!-- INSTRUCTIONS SCREEN -->
+  <section id="instructionsScreen" class="screen hidden">
+    <h2>HOW TO PLAY</h2>
+
+    <p>1. Begin with a meaningful English word.</p>
+    <p>2. Change exactly ONE letter to create another valid word.</p>
+    <p>3. Every new word must have the same number of letters.</p>
+    <p>4. You cannot repeat a word already used in the game.</p>
+    <p>5. If you are stuck, declare that you are stuck.</p>
+    <p>6. Your opponent must prove another valid word can be made.</p>
+    <p>7. If the opponent proves a valid word, they win.</p>
+    <p>8. If they cannot prove one, the game is a draw.</p>
+
+    <h3>POINTS</h3>
+    <p>Win: 3 points</p>
+    <p>Draw: 2 points</p>
+    <p>Loss: 1 point</p>
+
+    <button class="backButton">BACK</button>
+  </section>
+
+</main>
+
+<footer>
+  <p>WORD SWITCH © 2026</p>
+  <p>Think. Change. Win.</p>
+</footer>
+
+<script>
+  if (window.location.protocol === "file:") {
+    const warning = document.getElementById("runtimeWarning");
+    const status = document.getElementById("connectionStatus");
+    warning.textContent =
+      "This app cannot run from a file. In VS Code, click Go Live and open the localhost URL. Firebase and page navigation need an HTTP server.";
+    warning.classList.remove("hidden");
+    status.textContent = "Local server required";
+    document.querySelectorAll("button").forEach(button => {
+      button.disabled = true;
+    });
+  }
+</script>
+
+<script type="module" src="./js/script.js"></script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js")
+        .catch(error => console.error("Service worker:", error));
+    });
+  }
+</script>
+
+</body>
+</html>
