@@ -1,12 +1,53 @@
-
 {
   "rules": {
     ".read": false,
     ".write": false,
+    "profiles": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends').child(auth.uid).child($uid).exists() || root.child('friends').child($uid).child(auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['username', 'friendCode', 'stats']) && newData.child('username').isString() && newData.child('friendCode').isString() && newData.child('stats').hasChildren(['wins', 'draws', 'losses', 'points'])",
+        "stats": {
+          ".validate": "newData.hasChildren(['wins', 'draws', 'losses', 'points']) && newData.child('wins').isNumber() && newData.child('draws').isNumber() && newData.child('losses').isNumber() && newData.child('points').isNumber()"
+        }
+      }
+    },
+    "publicProfiles": {
+      "$friendCode": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['uid', 'username', 'friendCode', 'stats']) && newData.child('uid').isString() && newData.child('username').isString() && newData.child('friendCode').val() === $friendCode && newData.child('stats').hasChildren(['wins', 'draws', 'losses', 'points'])",
+        "stats": {
+          ".validate": "newData.hasChildren(['wins', 'draws', 'losses', 'points']) && newData.child('wins').isNumber() && newData.child('draws').isNumber() && newData.child('losses').isNumber() && newData.child('points').isNumber()"
+        }
+      }
+    },
+    "friendRequests": {
+      "$targetUid": {
+        ".read": "auth != null && auth.uid === $targetUid",
+        "$senderUid": {
+          ".write": "auth != null && ((auth.uid === $senderUid && !data.exists() && newData.child('fromUid').val() === auth.uid && newData.child('status').val() === 'pending') || (auth.uid === $targetUid && data.child('fromUid').val() === $senderUid && data.child('status').val() === 'pending' && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'declined')))"
+        }
+      }
+    },
+    "friends": {
+      "$ownerUid": {
+        ".read": "auth != null && auth.uid === $ownerUid",
+        "$friendUid": {
+          ".write": "auth != null && ((auth.uid === $ownerUid && root.child('friendRequests').child($ownerUid).child($friendUid).child('status').val() === 'accepted') || (auth.uid === $friendUid && root.child('friendRequests').child($friendUid).child($ownerUid).child('status').val() === 'accepted'))"
+        }
+      }
+    },
+    "playerMatches": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "rooms": {
       "$roomCode": {
         ".read": "auth != null",
-        ".write": "auth != null"
+        ".write": "auth != null && ((!data.exists() && newData.child('players/player1').val() === auth.uid && newData.child('players/player2').val() === null && newData.child('playerProfiles/player1/username').isString() && newData.child('status').val() === 'waiting') || (data.exists() && (((data.child('players/player1').val() === auth.uid || data.child('players/player2').val() === auth.uid) && newData.exists() && newData.child('players/player1').val() === data.child('players/player1').val() && newData.child('players/player2').val() === data.child('players/player2').val() && newData.child('roomCode').val() === data.child('roomCode').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('playerProfiles/player1/username').val() === data.child('playerProfiles/player1/username').val() && newData.child('playerProfiles/player1/photo').val() === data.child('playerProfiles/player1/photo').val() && newData.child('playerProfiles/player2/username').val() === data.child('playerProfiles/player2/username').val() && newData.child('playerProfiles/player2/photo').val() === data.child('playerProfiles/player2/photo').val()) || (data.child('status').val() === 'waiting' && data.child('players/player2').val() === null && newData.child('players/player1').val() === data.child('players/player1').val() && newData.child('players/player2').val() === auth.uid && newData.child('playerProfiles/player1/username').val() === data.child('playerProfiles/player1/username').val() && newData.child('playerProfiles/player2/username').isString() && newData.child('roomCode').val() === data.child('roomCode').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('status').val() === 'waiting'))))"
       }
     }
   }
