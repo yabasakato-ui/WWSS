@@ -1,3 +1,4 @@
+
 {
   "rules": {
     ".read": false,
@@ -5,101 +6,7 @@
     "rooms": {
       "$roomCode": {
         ".read": "auth != null",
-        ".write": "auth != null && (auth.uid === data.child('players/player1').val() || auth.uid === data.child('players/player2').val() || (!data.exists() && newData.child('players/player1').val() === auth.uid && newData.child('players/player2').val() === null) || (data.exists() && data.child('status').val() === 'waiting' && data.child('players/player2').val() === null && newData.child('players/player2').val() === auth.uid && newData.child('players/player1').val() === data.child('players/player1').val()))"
-      }
-    },
-    "profiles": {
-      "$uid": {
-        ".read": "auth != null",
-        ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['username', 'friendCode', 'stats'])",
-        "username": {
-          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 20"
-        },
-        "photo": {
-          ".validate": "newData.isString() && newData.val().length <= 120000"
-        },
-        "friendCode": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/)"
-        },
-        "stats": {
-          ".validate": "newData.hasChildren(['wins', 'draws', 'losses', 'points'])",
-          "wins": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "draws": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "losses": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "points": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "processedMatches": {
-            "$matchId": { ".validate": "newData.isBoolean()" }
-          }
-        }
-      }
-    },
-    "publicProfiles": {
-      "$friendCode": {
-        ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.child('uid').val() === auth.uid && newData.child('uid').val() === auth.uid))",
-        ".validate": "newData.hasChildren(['uid', 'username', 'friendCode', 'stats']) && newData.child('friendCode').val() === $friendCode",
-        "uid": { ".validate": "newData.isString() && newData.val() === auth.uid" },
-        "username": {
-          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 20"
-        },
-        "photo": {
-          ".validate": "newData.isString() && newData.val().length <= 120000"
-        },
-        "friendCode": {
-          ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/)"
-        },
-        "stats": {
-          ".validate": "newData.hasChildren(['wins', 'draws', 'losses', 'points'])",
-          "wins": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "draws": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "losses": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-          "points": { ".validate": "newData.isNumber() && newData.val() >= 0" }
-        }
-      }
-    },
-    "friendRequests": {
-      "$toUid": {
-        ".read": "auth != null && auth.uid === $toUid",
-        "$fromUid": {
-          ".read": "auth != null && (auth.uid === $toUid || auth.uid === $fromUid)",
-          ".write": "auth != null && ((auth.uid === $fromUid && !data.exists() && newData.child('fromUid').val() === auth.uid && newData.child('status').val() === 'pending') || (auth.uid === $toUid && data.exists() && data.child('status').val() === 'pending' && newData.child('fromUid').val() === data.child('fromUid').val() && newData.child('fromName').val() === data.child('fromName').val() && newData.child('createdAt').val() === data.child('createdAt').val() && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'declined')))",
-          ".validate": "newData.hasChildren(['fromUid', 'fromName', 'status', 'createdAt']) && newData.child('fromUid').val() === $fromUid && $fromUid !== $toUid",
-          "fromUid": { ".validate": "newData.isString()" },
-          "fromName": {
-            ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 20"
-          },
-          "fromPhoto": {
-            ".validate": "newData.isString() && newData.val().length <= 120000"
-          },
-          "status": {
-            ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'accepted' || newData.val() === 'declined')"
-          },
-          "createdAt": { ".validate": "newData.isNumber()" }
-        }
-      }
-    },
-    "friends": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        "$friendUid": {
-          ".write": "auth != null && (auth.uid === $uid || (auth.uid === $friendUid && root.child('friendRequests').child($friendUid).child($uid).child('status').val() === 'accepted'))",
-          ".validate": "newData.hasChildren(['createdAt'])",
-          "createdAt": { ".validate": "newData.isNumber()" }
-        }
-      }
-    },
-    "playerMatches": {
-      "$uid": {
-        "$matchId": {
-          ".read": "auth != null && auth.uid === $uid",
-          ".write": "auth != null && auth.uid === $uid && !data.exists()",
-          ".validate": "newData.hasChildren(['result', 'createdAt'])",
-          "result": {
-            ".validate": "newData.isString() && (newData.val() === 'win' || newData.val() === 'draw' || newData.val() === 'loss')"
-          },
-          "createdAt": { ".validate": "newData.isNumber()" }
-        }
+        ".write": "auth != null"
       }
     }
   }
