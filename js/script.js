@@ -39,6 +39,12 @@ const WORD_LENGTH_KEY = "wordSwitchWordLength";
 const $ = id => document.getElementById(id);
 let recordedOnlineMatch = null;
 
+function firebaseErrorMessage(error) {
+  return typeof window.describeFirebaseError === "function"
+    ? window.describeFirebaseError(error)
+    : error?.message || String(error);
+}
+
 /* =========================================
    PROFILE PHOTO HELPERS
 ========================================= */
@@ -263,7 +269,8 @@ function saveProfile() {
   }).catch(error => {
     console.error("Profile sync error:", error);
     $("profileMessage").textContent =
-      "Saved on this device, but Firebase sync failed: " + error.message;
+      "Saved on this device, but Firebase sync failed: " +
+      firebaseErrorMessage(error);
   });
 }
 
@@ -306,11 +313,12 @@ async function handlePhotoPicked(event) {
       console.error("Profile photo sync error:", syncError);
       queueCloudSync();
       $("photoMessage").textContent =
-        "Photo saved on this device. It will sync to your profile when Firebase is back online.";
+        "Photo saved on this device, but profile sync failed: " +
+        firebaseErrorMessage(syncError);
     }
   } catch (error) {
     console.error("Profile photo error:", error);
-    $("photoMessage").textContent = error.message;
+    $("photoMessage").textContent = firebaseErrorMessage(error);
   }
 }
 
@@ -333,7 +341,8 @@ async function removeProfilePhoto() {
     console.error("Profile photo removal error:", error);
     queueCloudSync();
     $("photoMessage").textContent =
-      "Removed on this device. It will sync when Firebase is back online.";
+      "Removed on this device, but profile sync failed: " +
+      firebaseErrorMessage(error);
   }
 }
 
@@ -363,7 +372,7 @@ function syncProfileToCloud() {
   window.saveFirebaseProfile(localProfile.username).then(savedProfile => {
     window.currentFirebaseProfile = savedProfile;
   }).catch(error => {
-    console.error("Profile sync error:", error);
+    console.error("Profile sync error:", firebaseErrorMessage(error));
   });
 }
 
@@ -448,7 +457,8 @@ function recordResult(result, description, matchId = createMatchId()) {
     }).catch(error => {
       console.error("Match result sync error:", error);
       $("gameMessage").textContent =
-        "Result saved on this device; Firebase sync failed: " + error.message;
+        "Result saved on this device; Firebase sync failed: " +
+        firebaseErrorMessage(error);
     });
   }
 }
@@ -499,11 +509,11 @@ async function openLeaderboard() {
     console.error("Leaderboard load error:", error);
     const requestError = document.createElement("li");
     requestError.textContent =
-      "Could not load friend requests: " + error.message;
+      "Could not load friend requests: " + firebaseErrorMessage(error);
     $("friendRequestsList").replaceChildren(requestError);
     const leaderboardError = document.createElement("li");
     leaderboardError.textContent =
-      "Could not load Firebase leaderboard: " + error.message;
+      "Could not load Firebase leaderboard: " + firebaseErrorMessage(error);
     $("leaderboardList").replaceChildren(leaderboardError);
   }
 }
@@ -542,7 +552,7 @@ function renderFriendRequests(requests) {
             await openLeaderboard();
           } catch (error) {
             console.error("Friend request response error:", error);
-            $("friendMessage").textContent = error.message;
+            $("friendMessage").textContent = firebaseErrorMessage(error);
             button.disabled = false;
           }
         });
@@ -1206,7 +1216,7 @@ $("sendFriendRequestButton").addEventListener("click", async () => {
       "Friend request sent to " + username + ".";
   } catch (error) {
     console.error("Friend request error:", error);
-    $("friendMessage").textContent = error.message;
+    $("friendMessage").textContent = firebaseErrorMessage(error);
   } finally {
     button.disabled = false;
   }

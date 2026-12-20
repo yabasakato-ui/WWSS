@@ -55,6 +55,7 @@ const FRIEND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let signedInUser = null;
 let currentProfile = null;
 let firebaseReady;
+let firebaseInitializationError = null;
 
 function emptyStats() {
   return { wins: 0, draws: 0, losses: 0, points: 0 };
@@ -147,7 +148,15 @@ async function reserveFriendCode(profile, uid) {
 
 async function initializePlayerProfile(user) {
   const profileRef = ref(db, "profiles/" + user.uid);
-  const snapshot = await get(profileRef);
+  let snapshot;
+  try {
+    snapshot = await get(profileRef);
+  } catch (error) {
+    throw new Error(
+      "Could not read your profile at profiles/{your UID}: " +
+      describeSyncError(error)
+    );
+  }
 
   if (snapshot.exists()) {
     const profile = snapshot.val();
@@ -179,10 +188,22 @@ async function initializePlayerProfile(user) {
 
 async function requireFirebaseProfile() {
   const profile = await firebaseReady;
-  if (!profile || !signedInUser) {
+  if (!signedInUser) {
+    if (firebaseInitializationError) {
+      throw new Error(describeSyncError(firebaseInitializationError));
+    }
     throw new Error(
       "Sign-in failed. Check your internet connection, or make sure " +
-      "Anonymous sign-in is enabled in Firebase console > Authentication."
+      "Anonymous sign-in is enabled in Firebase console > Authentication > " +
+      "Sign-in method."
+    );
+  }
+  if (!profile) {
+    throw new Error(
+      firebaseInitializationError
+        ? describeSyncError(firebaseInitializationError)
+        : "Your Firebase player profile could not be loaded. Reload the page " +
+          "and check the Firebase connection."
     );
   }
   return { profile, uid: signedInUser.uid };
@@ -191,16 +212,41 @@ async function requireFirebaseProfile() {
 // Turns an opaque SDK error into something a player (or you) can act on.
 function describeSyncError(error) {
   const message = error?.message || String(error);
-  if (message.includes("PERMISSION_DENIED")) {
+  const code = String(error?.code || "").toLowerCase();
+  const normalizedMessage = message.toLowerCase();
+  if (
+    code.includes("permission-denied") ||
+    /permission[ _-]denied/.test(normalizedMessage)
+  ) {
     return "Your database rules rejected this change. Deploy the latest " +
       "database.rules.json (firebase deploy --only database).";
   }
-  if (message.includes("permission_denied")) {
-    return "Your database rules rejected this change. Deploy the latest " +
-      "database.rules.json (firebase deploy --only database).";
+  if (
+    code === "auth/operation-not-allowed" ||
+    normalizedMessage.includes("auth/operation-not-allowed")
+  ) {
+    return "Anonymous sign-in is disabled. Enable it in Firebase console > " +
+      "Authentication > Sign-in method.";
+  }
+  if (
+    code === "auth/unauthorized-domain" ||
+    normalizedMessage.includes("auth/unauthorized-domain")
+  ) {
+    return "This website domain is not authorized for Firebase Authentication. " +
+      "Add it under Firebase console > Authentication > Settings > " +
+      "Authorized domains.";
+  }
+  if (
+    code === "auth/network-request-failed" ||
+    normalizedMessage.includes("auth/network-request-failed")
+  ) {
+    return "Firebase could not reach the network. Check your connection and " +
+      "try again.";
   }
   return message;
 }
+
+window.describeFirebaseError = describeSyncError;
 
 /* =========================================
    DISPLAY MESSAGES
@@ -290,6 +336,7 @@ firebaseReady = authReady.then(async result => {
   return currentProfile;
 }).catch(error => {
   console.error("Firebase initialization error:", error);
+  firebaseInitializationError = error;
   setConnectionStatus("Firebase connection failed");
   const message = describeSyncError(error);
   showRoomStatus("Firebase setup failed: " + message);
@@ -620,7 +667,7 @@ function listenToRoom(code) {
 
         } catch (error) {
           showRoomStatus(
-            "Game start error: " + error.message
+            "Game start error: " + describeSyncError(error)
           );
         }
 
@@ -650,7 +697,7 @@ function listenToRoom(code) {
       console.error("Room listener error:", error);
 
       showRoomStatus(
-        "Room connection error: " + error.message
+        "Room connection error: " + describeSyncError(error)
       );
     }
   );
@@ -662,9 +709,8 @@ function listenToRoom(code) {
 
 window.createRoom = async function(options = {}) {
   try {
-    const result = await authReady;
-    const uid = result.user.uid;
-    const myProfile = roomPlayerProfile(await firebaseReady);
+    const { profile, uid } = await requireFirebaseProfile();
+    const myProfile = roomPlayerProfile(profile);
     const wordLength = Number(options.wordLength || 4);
     const startingWord = options.startingWord || "FOOD";
 
@@ -756,7 +802,7 @@ window.createRoom = async function(options = {}) {
     console.error("Create room error:", error);
 
     showRoomStatus(
-      "Room creation failed: " + error.message
+      "Room creation failed: " + describeSyncError(error)
     );
 
     return false;
@@ -769,9 +815,8 @@ window.createRoom = async function(options = {}) {
 
 window.joinRoom = async function() {
   try {
-    const result = await authReady;
-    const uid = result.user.uid;
-    const myProfile = roomPlayerProfile(await firebaseReady);
+    const { profile, uid } = await requireFirebaseProfile();
+    const myProfile = roomPlayerProfile(profile);
 
     const input = document.getElementById("joinRoomCode");
 
@@ -910,7 +955,7 @@ window.joinRoom = async function() {
     console.error("Join room error:", error);
 
     showRoomStatus(
-      "JOIN ERROR: " + error.message
+      "Room join failed: " + describeSyncError(error)
     );
 
     return false;
@@ -1010,7 +1055,7 @@ window.sendOnlineMove = async function(newWord) {
     return accepted;
 
   } catch (error) {
-    showRoomStatus("Move error: " + error.message);
+    showRoomStatus("Move error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1037,7 +1082,7 @@ window.sendOnlineChallenge = async function() {
     );
 
   } catch (error) {
-    showRoomStatus("Challenge error: " + error.message);
+    showRoomStatus("Challenge error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1080,7 +1125,7 @@ window.sendOnlineProof = async function(newWord) {
     );
 
   } catch (error) {
-    showRoomStatus("Proof error: " + error.message);
+    showRoomStatus("Proof error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1113,7 +1158,7 @@ window.sendOnlineCannotProve = async function() {
     );
 
   } catch (error) {
-    showRoomStatus("Result error: " + error.message);
+    showRoomStatus("Result error: " + describeSyncError(error));
     return false;
   }
 };
