@@ -55,6 +55,7 @@ const FRIEND_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let signedInUser = null;
 let currentProfile = null;
 let firebaseReady;
+let firebaseInitializationError = null;
 
 function emptyStats() {
   return { wins: 0, draws: 0, losses: 0, points: 0 };
@@ -76,6 +77,13 @@ function getLocalProfile() {
     console.warn("Could not read the local profile:", error);
   }
   return { username: "Player" };
+}
+
+function normalizeUsername(value, fallback = "Player") {
+  const username = typeof value === "string"
+    ? value.trim().slice(0, 20)
+    : "";
+  return username.length >= 2 ? username : fallback;
 }
 
 function getLocalStats() {
@@ -126,8 +134,12 @@ function publicProfileData(profile, uid) {
  * players can show names and photos during a match.
  */
 function roomPlayerProfile(profile) {
-  const data = { username: profile.username };
-  if (profile.photo) data.photo = profile.photo;
+  const safeProfile =
+    profile && typeof profile === "object" ? profile : {};
+  const data = { username: normalizeUsername(safeProfile.username) };
+  if (typeof safeProfile.photo === "string" && safeProfile.photo) {
+    data.photo = safeProfile.photo;
+  }
   return data;
 }
 
@@ -148,13 +160,55 @@ async function reserveFriendCode(profile, uid) {
 async function initializePlayerProfile(user) {
   const profileRef = ref(db, "profiles/" + user.uid);
   const snapshot = await get(profileRef);
+  const localProfile = getLocalProfile();
+  const localUsername = normalizeUsername(localProfile.username);
 
   if (snapshot.exists()) {
-    const profile = snapshot.val();
+    const storedProfile = snapshot.val();
+    const profile = storedProfile &&
+      typeof storedProfile === "object" &&
+      !Array.isArray(storedProfile)
+      ? { ...storedProfile }
+      : {};
+    let needsSave = false;
+
+    if (profile.username !== normalizeUsername(profile.username, localUsername)) {
+      profile.username = normalizeUsername(profile.username, localUsername);
+      needsSave = true;
+    }
+
+    const storedStats = profile.stats &&
+      typeof profile.stats === "object" &&
+      !Array.isArray(profile.stats)
+      ? profile.stats
+      : {};
+    const stats = {
+      wins: Number(storedStats.wins) || 0,
+      draws: Number(storedStats.draws) || 0,
+      losses: Number(storedStats.losses) || 0,
+      points: Number(storedStats.points) || 0
+    };
+    if (
+      storedStats.processedMatches &&
+      typeof storedStats.processedMatches === "object" &&
+      !Array.isArray(storedStats.processedMatches)
+    ) {
+      stats.processedMatches = storedStats.processedMatches;
+    }
+    if (JSON.stringify(profile.stats) !== JSON.stringify(stats)) {
+      profile.stats = stats;
+      needsSave = true;
+    }
+
     if (!/^[A-Z2-9]{8}$/.test(profile.friendCode || "")) {
       profile.friendCode = await reserveFriendCode(profile, user.uid);
+      needsSave = true;
+    }
+
+    if (needsSave) {
       await set(profileRef, profile);
     }
+
     const publicRef = ref(db, "publicProfiles/" + profile.friendCode);
     const publicResult = await runTransaction(publicRef, existing => {
       if (existing && existing.uid !== user.uid) return;
@@ -166,10 +220,8 @@ async function initializePlayerProfile(user) {
     return profile;
   }
 
-  const localProfile = getLocalProfile();
-  const username = localProfile.username.trim().slice(0, 20) || "Player";
   const profile = {
-    username: username.length < 2 ? "Player" : username,
+    username: localUsername,
     stats: getLocalStats()
   };
   profile.friendCode = await reserveFriendCode(profile, user.uid);
@@ -180,10 +232,19 @@ async function initializePlayerProfile(user) {
 async function requireFirebaseProfile() {
   const profile = await firebaseReady;
   if (!profile || !signedInUser) {
+    if (firebaseInitializationError) {
+      throw new Error(
+        "Firebase setup failed: " +
+        describeSyncError(firebaseInitializationError)
+      );
+    }
     throw new Error(
       "Sign-in failed. Check your internet connection, or make sure " +
       "Anonymous sign-in is enabled in Firebase console > Authentication."
     );
+  }
+  if (typeof profile.username !== "string" || !profile.username.trim()) {
+    throw new Error("Your player profile is unavailable. Please reload and try again.");
   }
   return { profile, uid: signedInUser.uid };
 }
@@ -289,6 +350,7 @@ firebaseReady = authReady.then(async result => {
   setFirebaseLoading(100, "Firebase is ready.", "ready");
   return currentProfile;
 }).catch(error => {
+  firebaseInitializationError = error;
   console.error("Firebase initialization error:", error);
   setConnectionStatus("Firebase connection failed");
   const message = describeSyncError(error);
@@ -620,7 +682,7 @@ function listenToRoom(code) {
 
         } catch (error) {
           showRoomStatus(
-            "Game start error: " + error.message
+            "Game start error: " + describeSyncError(error)
           );
         }
 
@@ -650,7 +712,7 @@ function listenToRoom(code) {
       console.error("Room listener error:", error);
 
       showRoomStatus(
-        "Room connection error: " + error.message
+        "Room connection error: " + describeSyncError(error)
       );
     }
   );
@@ -662,9 +724,8 @@ function listenToRoom(code) {
 
 window.createRoom = async function(options = {}) {
   try {
-    const result = await authReady;
-    const uid = result.user.uid;
-    const myProfile = roomPlayerProfile(await firebaseReady);
+    const { profile, uid } = await requireFirebaseProfile();
+    const myProfile = roomPlayerProfile(profile);
     const wordLength = Number(options.wordLength || 4);
     const startingWord = options.startingWord || "FOOD";
 
@@ -756,7 +817,7 @@ window.createRoom = async function(options = {}) {
     console.error("Create room error:", error);
 
     showRoomStatus(
-      "Room creation failed: " + error.message
+      "Room creation failed: " + describeSyncError(error)
     );
 
     return false;
@@ -769,9 +830,8 @@ window.createRoom = async function(options = {}) {
 
 window.joinRoom = async function() {
   try {
-    const result = await authReady;
-    const uid = result.user.uid;
-    const myProfile = roomPlayerProfile(await firebaseReady);
+    const { profile, uid } = await requireFirebaseProfile();
+    const myProfile = roomPlayerProfile(profile);
 
     const input = document.getElementById("joinRoomCode");
 
@@ -910,7 +970,7 @@ window.joinRoom = async function() {
     console.error("Join room error:", error);
 
     showRoomStatus(
-      "JOIN ERROR: " + error.message
+      "JOIN ERROR: " + describeSyncError(error)
     );
 
     return false;
@@ -1010,7 +1070,7 @@ window.sendOnlineMove = async function(newWord) {
     return accepted;
 
   } catch (error) {
-    showRoomStatus("Move error: " + error.message);
+    showRoomStatus("Move error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1037,7 +1097,7 @@ window.sendOnlineChallenge = async function() {
     );
 
   } catch (error) {
-    showRoomStatus("Challenge error: " + error.message);
+    showRoomStatus("Challenge error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1080,7 +1140,7 @@ window.sendOnlineProof = async function(newWord) {
     );
 
   } catch (error) {
-    showRoomStatus("Proof error: " + error.message);
+    showRoomStatus("Proof error: " + describeSyncError(error));
     return false;
   }
 };
@@ -1113,7 +1173,7 @@ window.sendOnlineCannotProve = async function() {
     );
 
   } catch (error) {
-    showRoomStatus("Result error: " + error.message);
+    showRoomStatus("Result error: " + describeSyncError(error));
     return false;
   }
 };
